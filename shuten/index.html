@@ -71,6 +71,7 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font-family:sans-serif
 <b>よける</b>＝鬼が寄ってゆっくりになる→元に戻った瞬間に、左右へ一歩・しゃがむ・後ろへ下がる<br>
 <b>振る</b>＝斬る・当たる瞬間に振れば弾く・<span style="color:#ff5a5a">赤い的</span>の輪が縮みきる時に振る（炎・飛びかかる小鬼）<br>小鬼は<b>米の字</b>の線の上に飛び込んでくる。線に沿って振ると、同じ線の小鬼をまとめて斬れる（袈裟なら斜めの線）。<br>一振りごとに「極・見事・良し・浅い」で得点（間合いとまっすぐさ）</p>
 <button id="go">カメラで始める（参道を進んでボスへ）</button>
+<button id="gokyoto">カメラで始める（焼けた京都・試作）</button>
 <button id="goboss" class="g">カメラで始める（ボスだけ）</button>
 <button id="gokb" class="g">カメラなしで試す（PC のキー）</button>
 <p style="font-size:12px;color:#aaa">キー: ← → 左右へ、↓ しゃがむ、↑ 下がる、Space 振る（← や → を押したまま Space で横から斬る）。スロー中はマウスで弱点をなぞる<br>iPhone は消音（マナー）のままでも鳴るようにしてあります。音量を上げてください。　音：魔王魂・師匠モードの音</p>
@@ -107,6 +108,7 @@ const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 200);
 const EYE = new THREE.Vector3(0, 1.6, 0);
 camera.position.copy(EYE);
 
+const sando = new THREE.Group(); scene.add(sando);   // 参道の背景（焼けた京都の時は隠す）
 // ---------- 背景: 大江山の参道（夕方の明るい霞。暗い金棒と赤い鬼が浮くように、背景は明るく色を抑える） ----------
 const HAZE = 0xd8c8b0;
 scene.fog = new THREE.Fog(HAZE, 16, 70);
@@ -117,7 +119,7 @@ scene.fog = new THREE.Fog(HAZE, 16, 70);
     vertexShader: "varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }",
     fragmentShader: "uniform vec3 top, mid, hor; varying vec3 p; void main(){ float h = max(p.y, 0.); vec3 c = mix(hor, mid, smoothstep(0., .18, h)); c = mix(c, top, smoothstep(.18, .7, h)); gl_FragColor = vec4(c, 1.); }",
   }));
-  scene.add(sky);
+  sando.add(sky);
   // 石だたみ（明るい灰色。目地を描いた絵を敷く）
   const cv = document.createElement("canvas"); cv.width = cv.height = 256; const g = cv.getContext("2d");
   g.fillStyle = "#9b9488"; g.fillRect(0, 0, 256, 256);
@@ -127,31 +129,31 @@ scene.fog = new THREE.Fog(HAZE, 16, 70);
   }
   const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 40); tex.colorSpace = THREE.SRGBColorSpace;
   const path = new THREE.Mesh(new THREE.PlaneGeometry(6, 160), new THREE.MeshStandardMaterial({ map: tex, roughness: .95 }));
-  path.rotation.x = -Math.PI / 2; path.position.set(0, 0.005, -10); scene.add(path);
+  path.rotation.x = -Math.PI / 2; path.position.set(0, 0.005, -10); sando.add(path);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshStandardMaterial({ color: 0x7d7a5e, roughness: 1 }));
-  ground.rotation.x = -Math.PI / 2; scene.add(ground);
+  ground.rotation.x = -Math.PI / 2; sando.add(ground);
   // 遠い山なみ（霧で淡くなる）
   for (let i = 0; i < 9; i++) {
     const a = -Math.PI / 2 + (i - 4) * 0.28, r = rnd(70, 95), h = rnd(18, 34);
     const m = new THREE.Mesh(new THREE.ConeGeometry(rnd(20, 32), h, 7), new THREE.MeshStandardMaterial({ color: 0x5c6e7a, roughness: 1, flatShading: true }));
-    m.position.set(Math.cos(a) * r, h / 2 - 2, Math.sin(a) * r); scene.add(m);
+    m.position.set(Math.cos(a) * r, h / 2 - 2, Math.sin(a) * r); sando.add(m);
   }
   // 鳥居（奥。霧で朱が淡くなり、鬼の赤とは重ならない）
   const red = new THREE.MeshStandardMaterial({ color: 0xb05a48, roughness: .8 }), blk = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: .8 });
   const tz = -21;
-  for (const x of [-2.3, 2.3]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(.22, .25, 6, 12), red); p.position.set(x, 3, tz); scene.add(p); }
-  const kasagi = new THREE.Mesh(new THREE.BoxGeometry(6.6, .38, .5), blk); kasagi.position.set(0, 6.1, tz); scene.add(kasagi);
-  const shimaki = new THREE.Mesh(new THREE.BoxGeometry(6.0, .3, .42), red); shimaki.position.set(0, 5.75, tz); scene.add(shimaki);
-  const nuki = new THREE.Mesh(new THREE.BoxGeometry(5.4, .25, .3), red); nuki.position.set(0, 4.9, tz); scene.add(nuki);
+  for (const x of [-2.3, 2.3]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(.22, .25, 6, 12), red); p.position.set(x, 3, tz); sando.add(p); }
+  const kasagi = new THREE.Mesh(new THREE.BoxGeometry(6.6, .38, .5), blk); kasagi.position.set(0, 6.1, tz); sando.add(kasagi);
+  const shimaki = new THREE.Mesh(new THREE.BoxGeometry(6.0, .3, .42), red); shimaki.position.set(0, 5.75, tz); sando.add(shimaki);
+  const nuki = new THREE.Mesh(new THREE.BoxGeometry(5.4, .25, .3), red); nuki.position.set(0, 4.9, tz); sando.add(nuki);
   // 道中の小さな鳥居（参道を進む目印）
   for (const gz of [54, 28]) {
-    for (const x of [-2.0, 2.0]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(.16, .18, 4, 10), red); p.position.set(x, 2, gz); scene.add(p); }
-    const k2 = new THREE.Mesh(new THREE.BoxGeometry(5.0, .3, .4), blk); k2.position.set(0, 4.1, gz); scene.add(k2);
-    const n2 = new THREE.Mesh(new THREE.BoxGeometry(4.4, .2, .25), red); n2.position.set(0, 3.4, gz); scene.add(n2);
+    for (const x of [-2.0, 2.0]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(.16, .18, 4, 10), red); p.position.set(x, 2, gz); sando.add(p); }
+    const k2 = new THREE.Mesh(new THREE.BoxGeometry(5.0, .3, .4), blk); k2.position.set(0, 4.1, gz); sando.add(k2);
+    const n2 = new THREE.Mesh(new THREE.BoxGeometry(4.4, .2, .25), red); n2.position.set(0, 3.4, gz); sando.add(n2);
   }
   // 岩（小鬼が隠れている）
   const rockM = new THREE.MeshStandardMaterial({ color: 0x8a8478, roughness: 1, flatShading: true });
-  for (let i = 0; i < 24; i++) { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(rnd(.5, 1.3)), rockM); r.position.set((i % 2 ? 1 : -1) * rnd(4.2, 8), .3, rnd(-10, 66)); r.rotation.set(rnd(0, 3), rnd(0, 3), 0); scene.add(r); }
+  for (let i = 0; i < 24; i++) { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(rnd(.5, 1.3)), rockM); r.position.set((i % 2 ? 1 : -1) * rnd(4.2, 8), .3, rnd(-10, 66)); r.rotation.set(rnd(0, 3), rnd(0, 3), 0); sando.add(r); }
   // 石灯籠（参道の両わき）
   const stone = new THREE.MeshStandardMaterial({ color: 0xb6b0a4, roughness: .95 });
   for (const x of [-3.3, 3.3]) for (let z = 62; z >= -14; z -= 6) {
@@ -159,16 +161,74 @@ scene.fog = new THREE.Fog(HAZE, 16, 70);
     const a1 = new THREE.Mesh(new THREE.CylinderGeometry(.12, .2, 1.0, 8), stone); a1.position.y = .5;
     const a2 = new THREE.Mesh(new THREE.BoxGeometry(.5, .4, .5), stone); a2.position.y = 1.2;
     const a3 = new THREE.Mesh(new THREE.ConeGeometry(.5, .35, 4), stone); a3.position.y = 1.58; a3.rotation.y = Math.PI / 4;
-    l.add(a1, a2, a3); l.position.set(x, 0, z); scene.add(l);
+    l.add(a1, a2, a3); l.position.set(x, 0, z); sando.add(l);
   }
   // 杉の林（両わきの奥）
   const pine = new THREE.MeshStandardMaterial({ color: 0x3f5a3a, roughness: 1, flatShading: true }), trunk = new THREE.MeshStandardMaterial({ color: 0x5a4636 });
   for (let i = 0; i < 70; i++) {
     const side = i % 2 ? 1 : -1, x = side * rnd(6, 16), z = rnd(-45, 72), h = rnd(7, 12);
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(.15, .22, h * .4, 6), trunk); t.position.set(x, h * .2, z); scene.add(t);
-    const c = new THREE.Mesh(new THREE.ConeGeometry(rnd(1.4, 2.2), h * .8, 7), pine); c.position.set(x, h * .6, z); scene.add(c);
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(.15, .22, h * .4, 6), trunk); t.position.set(x, h * .2, z); sando.add(t);
+    const c = new THREE.Mesh(new THREE.ConeGeometry(rnd(1.4, 2.2), h * .8, 7), pine); c.position.set(x, h * .6, z); sando.add(c);
   }
 }
+
+// ---------- 背景: 焼けた京都（書き割り。2D の絵を奥行きに立てて立体に見せる・12/14 試作） ----------
+// 町家・土塀・山門は「道に面した板」、柱・提灯・牛車・がれきは「いつもこちらを向く板」、空は周りを囲む筒、地面は石畳をくり返す
+const KY_SIZE = { sky: [1008, 672], ground: [1008, 672], pagoda: [289, 651], roofs: [1536, 504], machiyaA: [987, 495], machiyaB: [975, 504], gate: [934, 655], wall: [1007, 412], pillar: [320, 973], cart: [973, 628], lantern: [545, 981], debris: [1001, 363] };
+const KY_H = { machiyaA: 7, machiyaB: 7, wall: 3.2, gate: 13, pillar: 6, lantern: 4.5, cart: 3, debris: 1.8, pagoda: 75, roofs: 24 };   // 高さ（m）
+// 道に面した板: [絵, x, z, 向き（度。0＝+z を向く、90＝+x を向く）]
+const KY_FLATS = [
+  // 一の通り（x=0 を奥へ）
+  ["machiyaA", -5, 40, 90], ["machiyaB", -5, 27, 90], ["machiyaA", -5, 14, 90], ["machiyaB", 5, 41, -90], ["wall", 5, 33, -90], ["machiyaA", 0, 14, 0],
+  // 二の通り（z=24 を右へ）
+  ["machiyaB", 12, 19, 0], ["machiyaA", 12, 29, 180], ["machiyaA", 26, 24, -90],
+  // 三の通り（x=20 を奥へ）
+  ["wall", 15, 14, 90], ["machiyaB", 25, 13, -90], ["machiyaA", 20, -1, 0],
+  // 四の通り（z=6 を左へ）
+  ["machiyaB", 11, 1, 0], ["wall", 10, 11, 180], ["machiyaA", 3, 11, 180], ["wall", -7, 6, 90],
+  // 酒呑童子の庭（山門の前）
+  ["gate", 0, -34, 0], ["wall", -7, -4, 90], ["wall", -7, -12, 90], ["wall", -7, -20, 90], ["wall", 7, -4, -90], ["wall", 7, -12, -90], ["wall", 7, -20, -90],
+  ["machiyaB", -11, -10, 90], ["machiyaA", 11, -16, -90],
+];
+const KY_FAR = [["pagoda", -12, -110, 0], ["roofs", 15, -95, 0], ["roofs", 70, -30, -70], ["roofs", -60, 40, 110]];
+const KY_PROPS = [   // いつもこちらを向く板: [絵, x, z]
+  ["pillar", -3.6, 36], ["pillar", 3.7, 28.5], ["pillar", 8, 20.6], ["pillar", 16.4, 12], ["pillar", -5.4, -6],
+  ["lantern", 3.8, 44], ["lantern", -3.8, 30], ["lantern", 15, 27.8], ["lantern", 23.6, 20], ["lantern", 14, 9.8], ["lantern", 5.4, -1],
+  ["cart", -3, 21], ["cart", 17.5, 27.6],
+  ["debris", 3.5, 37], ["debris", 22.8, 16.5], ["debris", 7, 9], ["debris", -4.6, -14], ["debris", 4.8, -9],
+];
+const kyoto = new THREE.Group(); kyoto.visible = false; scene.add(kyoto);
+function buildKyoto() {
+  const ld = new THREE.TextureLoader(), tex = {};
+  const T = (k) => tex[k] || (tex[k] = (() => { const t = ld.load(`kyoto/${k}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })());
+  const flat = (k, x, z, rot, fog = true, tint = 1) => {
+    const [w, h] = KY_SIZE[k], H = KY_H[k], W = H * w / h;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: T(k), alphaTest: .4, side: THREE.DoubleSide, fog, color: new THREE.Color(tint, tint, tint) }));
+    m.position.set(x, H / 2 - .05, z); m.rotation.y = rot * Math.PI / 180; kyoto.add(m); return m;
+  };
+  for (const [k, x, z, r] of KY_FLATS) flat(k, x, z, r, true, k === "gate" ? .7 : .88);   // 絵は少し暗く（妖怪が浮くように）
+  for (const [k, x, z, r] of KY_FAR) flat(k, x, z, r, false, .7);   // 遠くの物は霧で消さず、暗めにする
+  for (const [k, x, z] of KY_PROPS) {
+    const [w, h] = KY_SIZE[k], H = KY_H[k];
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: T(k), alphaTest: .4, fog: true }));
+    sp.center.set(.5, 0); sp.scale.set(H * w / h, H, 1); sp.position.set(x, -.05, z); kyoto.add(sp);
+  }
+  // 空: 周りを囲む筒（絵を2回くり返す）
+  const sky = T("sky"); sky.wrapS = THREE.RepeatWrapping; sky.repeat.set(2, 1);
+  const cyl = new THREE.Mesh(new THREE.CylinderGeometry(160, 160, 340, 48, 1, true), new THREE.MeshBasicMaterial({ map: sky, side: THREE.BackSide, fog: false, depthWrite: false }));
+  cyl.position.set(10, 125, 10); kyoto.add(cyl);
+  // 地面: 焼けた石畳をくり返す（1枚 6m×4m）
+  const gt = T("ground"); gt.wrapS = gt.wrapT = THREE.RepeatWrapping; gt.repeat.set(400 / 6, 400 / 4);
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ map: gt, color: 0xb0a49c }));
+  g.rotation.x = -Math.PI / 2; g.position.y = .01; kyoto.add(g);
+}
+function useKyoto() {
+  if (!kyoto.children.length) buildKyoto();
+  sando.visible = false; kyoto.visible = true;
+  scene.fog = new THREE.Fog(0x4a2414, 22, 115);   // 炎の照り返しの霧
+  key.intensity = 3.8; rim.intensity = 2.6; rim.color.set(0xff9a50);   // 鬼と小鬼を明るく、後ろから炎の縁取り（暗い門に沈まないように）
+}
+
 scene.add(new THREE.HemisphereLight(0xeef2ff, 0x7a6a58, 1.5));
 const key = new THREE.DirectionalLight(0xfff0dd, 2.4); key.position.set(1.5, 6, 6); scene.add(key);   // 遊ぶ人の後ろから＝鬼の正面が明るい
 const rim = new THREE.DirectionalLight(0xffc080, 1.4); rim.position.set(-3, 4, -15); scene.add(rim);
@@ -1026,9 +1086,9 @@ function frame() {
     if (p.life >= p.max) { scene.remove(p.s); parts.splice(i, 1); }
   }
   // 道中を進む
-  if (moveTo !== null) {
-    const d = EYE.z - moveTo, st = 3.4 * dt;
-    if (d <= st) { EYE.z = moveTo; moveTo = null; } else EYE.z -= st;
+  if (moveTo !== null) {   // 道中を進む（曲がり角は x,z で持つ）
+    const dx = moveTo.x - EYE.x, dz = moveTo.z - EYE.z, d = Math.hypot(dx, dz), st = 3.4 * dt;
+    if (d <= st) { EYE.x = moveTo.x; EYE.z = moveTo.z; moveTo = null; } else { EYE.x += dx / d * st; EYE.z += dz / d * st; }
   }
   walking += ((moveTo !== null ? 1 : 0) - walking) * (1 - Math.exp(-rdt * 6));
   camUpdate(rdt);
@@ -1104,15 +1164,35 @@ const STAGE = [
     groups: [{ n: 4, ang: [-35, -8], dist: [8, 11] }, { n: 4, ang: [8, 35], dist: [8, 11], delay: 300 }],
     beats: [[0, 180], [45, 225], [90, 270], [135, 315]] },            // 米の字を一周（山場）
 ];
+// 焼けた京都（12/14 試作）: 大路を進み、辻を右へ、燃える塔の見える通りを奥へ、左へ曲がって囲まれ、最後の角を右へ曲がると山門の前に酒呑童子
+const STAGE_KYOTO = [
+  { x: 0, z: 32, name: "焼けた大路", look: 0, gap: 900,
+    groups: [{ n: 4, ang: [-20, 20], dist: [9, 12] }], beats: [[0], [90], [0, 180]] },
+  { via: [[0, 24]], x: 12, z: 24, name: "牛車の辻", look: 0, gap: 800,
+    groups: [{ n: 6, ang: [-20, 20], dist: [8, 11] }], beats: [[45, 225], [135, 315], [45, 225]] },
+  { via: [[20, 24]], x: 20, z: 17, name: "燃える塔の下", look: 0, gap: 800,
+    fire: { ang: 5, dist: 8, n: 3 }, groups: [{ n: 2, ang: [-15, 15], dist: [8, 10] }], beats: [[90, 270]] },
+  { via: [[20, 6]], x: 11, z: 6, name: "囲まれた", look: 0, gap: 1000, restBefore: 2000, kome: true,
+    groups: [{ n: 4, ang: [-30, -8], dist: [7, 10] }, { n: 4, ang: [8, 30], dist: [7, 10], delay: 300 }],
+    beats: [[0, 180], [45, 225], [90, 270], [135, 315]] },
+];
+const STAGE_DEF = {
+  sando: { stage: STAGE, start: [0, 62], title: ["大江山", "酒呑童子のもとへ"], last: [[0, 0]] },
+  kyoto: { stage: STAGE_KYOTO, start: [0, 46], title: ["焼けた京都", "酒呑童子のもとへ"], last: [[0, 6], [0, 0]], setup: useKyoto },
+};
 const FATIGUE = { winMs: 20000, max: 14, restMs: 3000 };   // 20秒で14回を超えたら、次の歩きの前に休む
+// heading: 進む向き（度。0＝奥（-z）、90＝右（+x））。場面の向き（look）と出てくる角度は、この向きから測る
+let heading = 0;
 function lookDir(dx, dz) { return new THREE.Vector3(EYE.x + dx * 8, 1.25, EYE.z + dz * 8); }
-const lookAng = (deg) => lookDir(Math.sin(deg * Math.PI / 180), -Math.cos(deg * Math.PI / 180));
-async function walkTo(z) {
-  phase = "move"; stageLook = lookDir(0, -1); moveTo = z;
+const lookAng = (deg) => lookDir(Math.sin((deg + heading) * Math.PI / 180), -Math.cos((deg + heading) * Math.PI / 180));
+async function walkTo(x, z) {
+  if (Math.hypot(x - EYE.x, z - EYE.z) < .01) return;
+  phase = "move"; heading = Math.atan2(x - EYE.x, -(z - EYE.z)) * 180 / Math.PI;
+  stageLook = lookAng(0); moveTo = { x, z };
   let lastStep = 0;
-  while (moveTo !== null) { await sleep(30); stageLook = lookDir(0, -1); if (Math.sin(bobT) < -.95 && now() - lastStep > 250) { lastStep = now(); beep(80, 70, .12); } }
+  while (moveTo !== null) { await sleep(30); stageLook = lookAng(0); if (Math.sin(bobT) < -.95 && now() - lastStep > 250) { lastStep = now(); beep(80, 70, .12); } }
 }
-function atAngle(angDeg, dist, base = 0) { const a = (angDeg + base) * Math.PI / 180; return P().add(new THREE.Vector3(Math.sin(a) * dist, 0, -Math.cos(a) * dist)); }
+function atAngle(angDeg, dist, base = 0) { const a = (angDeg + base + heading) * Math.PI / 180; return P().add(new THREE.Vector3(Math.sin(a) * dist, 0, -Math.cos(a) * dist)); }
 async function rest(ms, msg = "息を整えて") {
   phase = "move"; bigTitle(msg, "", ms, "#cfe8ff"); await sleep(ms);
 }
@@ -1147,18 +1227,20 @@ async function encounter(e) {
   console.log(`場面「${e.name}」の振り ${swingLog.length - before} 回`);
   await sleep(400);
 }
-async function runStage() {
+async function runStage(which = "sando") {
+  const D = STAGE_DEF[which]; if (D.setup) D.setup();
   bars(); showKills(); showScore(); bgmStart();
   while (!oni) await sleep(100);
-  EYE.z = 62; lookCur.set(0, 1.4, 52); camera.position.copy(EYE);
+  heading = 0; EYE.x = D.start[0]; EYE.z = D.start[1]; lookCur.set(EYE.x, 1.4, EYE.z - 10); camera.position.copy(EYE);
   stageOn = true; swingLog = [];
-  bigTitle("大江山", "酒呑童子のもとへ", 2000); await sleep(2200);
-  for (const e of STAGE) {
+  bigTitle(D.title[0], D.title[1], 2000); await sleep(2200);
+  for (const e of D.stage) {
     // 体の負担: 20秒で振りすぎたら、歩く前に休む。山場の前はいつも休む
     const recent = swingLog.filter((t) => now() - t < FATIGUE.winMs).length;
     if (recent > FATIGUE.max) await rest(FATIGUE.restMs);
     else if (e.restBefore) await rest(e.restBefore);
-    await walkTo(e.z); if (php <= 0) break;
+    for (const [vx, vz] of e.via || []) await walkTo(vx, vz);
+    await walkTo(e.x ?? 0, e.z); if (php <= 0) break;
     await encounter(e); if (php <= 0) break;
   }
   stageOn = false;
@@ -1166,7 +1248,8 @@ async function runStage() {
   $("state").dataset.p = `道中の振り ${nSw} 回（最少 14・上限の目安 25）`; console.log(`道中の振り ${nSw} 回`);
   if (php <= 0) { phase = "end"; say("やられた", `得点 ${score.toLocaleString()}　討伐 ${kills} 体　道中の振り ${nSw} 回　もう一度は再読み込み`, "#ff4d4d"); return; }
   say("", `道中の振り ${nSw} 回`, "#cfe8ff");
-  await walkTo(0); say("");
+  for (const [vx, vz] of D.last) await walkTo(vx, vz);
+  say(""); heading = 0;
   stageLook = null; walking = 0;
   game();
 }
@@ -1178,18 +1261,21 @@ async function camStart(stageMode) {
   msg("準備中…");
   try { await startCam(msg); } catch (e) { msg(e.message + '<br><button onclick="location.reload()" style="margin-top:12px">もう一度</button>'); return; }
   $("menu").innerHTML = '<p>準備ができました。</p><button id="tapgo">押して始める</button>';
-  $("tapgo").onclick = async () => { audioUnlock(); sfx("parry", { vol: .5 }); $("menu").remove(); await calibrate(); stageMode ? runStage() : game(); };
+  $("tapgo").onclick = async () => { audioUnlock(); sfx("parry", { vol: .5 }); $("menu").remove(); await calibrate(); stageMode === "kyoto" ? runStage("kyoto") : stageMode ? runStage() : game(); };
 }
 $("go").onclick = () => camStart(true);
 $("goboss").onclick = () => camStart(false);
+$("gokyoto").onclick = () => camStart("kyoto");
 $("gokb").onclick = () => {
   audioUnlock(); $("menu").remove(); CAL = {};
   const h = location.hash;
   if (h === "#slow") { oniZ = oniZTo = NEAR_Z; setTimeout(() => slowMo(), 1500); }
   else if (h === "#free") {}   // 自由に試す（__oni から呼ぶ）
   else if (h === "#kbboss") setTimeout(game, 600);
+  else if (h === "#kyoto") setTimeout(() => runStage("kyoto"), 600);
+  else if (h === "#kyotoboss") { useKyoto(); setTimeout(game, 600); }   // 確かめ用: 焼けた京都の庭でボスだけ
   else setTimeout(runStage, 600);
 };
-if (["#kb", "#free", "#kbboss"].includes(location.hash)) setTimeout(() => $("gokb").click(), 300);
+if (["#kb", "#free", "#kbboss", "#kyoto", "#kyotoboss"].includes(location.hash)) setTimeout(() => $("gokb").click(), 300);
 </script>
 </body></html>

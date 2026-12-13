@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>酒呑童子の試験（3Dの妖怪と回避・弾き・弱点斬り）</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#fff;font-family:sans-serif;overflow:hidden;touch-action:none}
+#c{position:fixed;inset:0;width:100%;height:100%}
+#cam{position:fixed;right:8px;bottom:8px;width:22vw;max-width:150px;transform:scaleX(-1);opacity:.55;border-radius:6px;z-index:3}
+#ui{position:fixed;inset:0;pointer-events:none;z-index:4}
+.bar{position:absolute;left:12px;right:12px;height:12px;background:#333;border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:100%;transition:width .2s}
+#ehp{top:calc(10px + env(safe-area-inset-top))}#ehp i{background:#c0392b}
+#php{bottom:calc(10px + env(safe-area-inset-bottom));right:40vw}#php i{background:#2e86de}
+#ename{position:absolute;top:calc(26px + env(safe-area-inset-top));left:12px;font-size:14px;color:#f5b7b1}
+#call{position:absolute;top:9%;width:100%;text-align:center;font-size:9vw;font-weight:900;text-shadow:0 0 12px #000,0 0 4px #000}
+#sub{position:absolute;top:17%;width:100%;text-align:center;font-size:5vw;text-shadow:0 0 8px #000}
+#state{position:absolute;left:12px;bottom:calc(30px + env(safe-area-inset-bottom));font-size:13px;color:#ccc;text-shadow:0 0 4px #000;white-space:pre}
+#flash{position:fixed;inset:0;background:#c00;opacity:0;pointer-events:none;z-index:2;transition:opacity .25s}
+#menu{position:fixed;inset:0;z-index:6;background:rgba(0,0,0,.82);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center}
+#menu button{font-size:18px;padding:12px 22px;border-radius:8px;border:0;background:#c0392b;color:#fff;min-width:240px}
+#menu button.g{background:#555}
+#menu p{max-width:560px;font-size:14px;line-height:1.6;color:#ddd;margin:4px}
+#tune{position:fixed;top:44px;right:8px;z-index:5;font-size:12px;background:rgba(0,0,0,.5);padding:6px;border-radius:6px;display:none}
+#gear{position:fixed;top:calc(30px + env(safe-area-inset-top));right:8px;z-index:5;font-size:22px;background:none;border:0;color:#fff}
+.tg{position:absolute;width:15vmin;height:15vmin;margin:-7.5vmin 0 0 -7.5vmin;border-radius:50%;border:4px solid #ffe066;box-shadow:0 0 18px #ffe066,inset 0 0 18px #ffe066;animation:pul .5s infinite alternate}
+.tg.done{border-color:#fff;background:rgba(255,255,255,.6);animation:none;transform:scale(1.6);opacity:0;transition:all .3s}
+@keyframes pul{from{transform:scale(.9)}to{transform:scale(1.08)}}
+#trail{position:fixed;inset:0;z-index:3;pointer-events:none}
+</style>
+<script src="shuten_oni_data.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body>
+<canvas id="c"></canvas><canvas id="trail"></canvas><video id="cam" playsinline muted></video><div id="flash"></div>
+<div id="ui"><div id="ehp" class="bar"><i></i></div><div id="ename">酒呑童子</div><div id="call"></div><div id="sub"></div><div id="php" class="bar"><i></i></div><div id="state"></div></div>
+<button id="gear">⚙</button>
+<div id="tune">
+弾きの遅れ調整 <input id="shift" type="range" min="-100" max="600" step="25"> <span id="shiftv"></span>ms<br>
+予告の長さ ×<input id="slow" type="range" min="0.8" max="2" step="0.1"> <span id="slowv"></span><br>
+<button id="recal" style="pointer-events:auto">立ち位置をとり直す</button>
+</div>
+<div id="menu">
+<h2 style="margin:0">酒呑童子の試験</h2>
+<p>スマホを縦に立て、2〜3m 下がって全身を映してください。酒呑童子が金棒を振りかぶったら、出た言葉どおりに動きます。</p>
+<p><b>右へ・左へ</b>＝その向きへ一歩　<b>しゃがめ</b>＝しゃがむ　<b>弾け</b>＝当たる瞬間に振る<br>構えている間に振ると攻撃。うまく弾くとスローになり、光る弱点を振りで斬ります。</p>
+<button id="go">カメラで始める</button>
+<button id="gokb" class="g">カメラなしで試す（PC のキー）</button>
+<p style="font-size:12px;color:#aaa">キー: ← → で左右へ、↓ でしゃがむ、Space で振る、スロー中はマウスで弱点をなぞる</p>
+</div>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+const $ = (id) => document.getElementById(id);
+
+// ---------- 判定の値（回避判定の実験 v4 の値） ----------
+const TH = { crouch: 0.35, step: 0.3, swingStart: 1.6, parryMs: 150 };
+let parryShift = +(localStorage.getItem("shuten_shift") ?? 250);
+let windSlow = +(localStorage.getItem("shuten_slow") ?? 1.0);
+$("shift").value = parryShift; $("shiftv").textContent = parryShift;
+$("slow").value = windSlow; $("slowv").textContent = windSlow;
+$("shift").oninput = (e) => { parryShift = +e.target.value; $("shiftv").textContent = parryShift; localStorage.setItem("shuten_shift", parryShift); };
+$("slow").oninput = (e) => { windSlow = +e.target.value; $("slowv").textContent = windSlow; localStorage.setItem("shuten_slow", windSlow); };
+$("gear").onclick = () => { const t = $("tune"); t.style.display = t.style.display === "block" ? "none" : "block"; t.style.pointerEvents = "auto"; };
+
+// ---------- 3D ----------
+const canvas = $("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0c0a12);
+scene.fog = new THREE.Fog(0x0c0a12, 7, 22);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 100);
+const EYE = new THREE.Vector3(0, 1.6, 0);
+camera.position.copy(EYE);
+scene.add(new THREE.HemisphereLight(0xb0b8ff, 0x201010, 1.1));
+const key = new THREE.DirectionalLight(0xffe0c0, 2.2); key.position.set(2, 5, 4); scene.add(key);
+const rim = new THREE.DirectionalLight(0xff4020, 2.5); rim.position.set(-3, 3, -12); scene.add(rim);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x2a2228, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+// 参道の柱で奥行きを出す
+for (const x of [-3.4, 3.4]) for (let z = -2; z > -24; z -= 5) {
+  const p = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 5, 12), new THREE.MeshStandardMaterial({ color: 0x8b1a1a, roughness: .8 }));
+  p.position.set(x, 2.5, z); scene.add(p);
+}
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h;
+  camera.fov = w < h ? 68 : 50; camera.updateProjectionMatrix();
+  $("trail").width = w; $("trail").height = h;
+}
+addEventListener("resize", resize); resize();
+
+let oni, mixer, acts = {}, cur = null, bones = {}, curName = "";
+const NEAR_Z = -2.7, FAR_Z = -11;          // 攻める距離・出てくる距離
+let oniZ = FAR_Z, oniZTo = FAR_Z, walkSpeed = 0;
+function loadOni(onLoad, onErr) {
+  const ld = new GLTFLoader();
+  if (window.SHUTEN_GLB) {   // ファイルを直接開いた時も読めるよう、ページと一緒に読んだモデルを使う
+    const bin = Uint8Array.from(atob(window.SHUTEN_GLB), (c) => c.charCodeAt(0));
+    ld.parse(bin.buffer, "", onLoad, onErr);
+  } else ld.load("shuten_oni.glb", onLoad, undefined, onErr);
+}
+loadOni((g) => {
+  oni = g.scene; oni.position.set(0, 0, oniZ); scene.add(oni);
+  oni.traverse((o) => { if (o.isMesh) o.frustumCulled = false; if (o.isBone) bones[o.name] = o; });
+  mixer = new THREE.AnimationMixer(oni);
+  for (const c of g.animations) acts[c.name] = mixer.clipAction(c);
+  console.log("動き", Object.keys(acts));
+  play("oni_idle", { loop: true });
+  $("state").dataset.p = "読み込み済み";
+}, (e) => { $("call").textContent = "モデルを読めない"; $("sub").textContent = String(e && e.message || e); console.error(e); });
+
+function play(name, { loop = false, speed = 1, fade = 0.18 } = {}) {
+  const a = acts[name]; if (!a) return null;
+  a.reset(); a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = !loop;
+  a.timeScale = speed; a.enabled = true; a.setEffectiveWeight(1);
+  if (cur && cur !== a) cur.crossFadeTo(a, fade, false);
+  a.play(); cur = a; curName = name; return a;
+}
+function boneW(name) { const b = bones[name]; if (!b) return null; const v = new THREE.Vector3(); b.getWorldPosition(v); return v; }
+function boneScreen(name) {
+  const v = boneW(name); if (!v) return null; v.project(camera);
+  return { x: (v.x + 1) / 2, y: (1 - v.y) / 2 };
+}
+// 金棒の先（右手から金棒の向きへ）: 見上げる演出に使う
+const kanaboTip = new THREE.Vector3();
+function clubTip() {
+  let k = null; oni?.traverse((o) => { if (!k && o.isMesh && /kanabo/i.test(o.name)) k = o; });
+  if (!k) return boneW("mixamorigRightHand");
+  k.geometry.computeBoundingBox(); const bb = k.geometry.boundingBox;
+  const c = new THREE.Vector3(); bb.getCenter(c); k.localToWorld(c);
+  return c;
+}
+
+// ---------- 画面（1人称のカメラ） ----------
+const camOff = new THREE.Vector3(), camOffTo = new THREE.Vector3();
+let lookY = 1.6, lookYTo = 1.6, shake = 0;
+function camUpdate(dt) {
+  // よけた向きへ画面も動く（右へ一歩＝画面が右へ、しゃがむ＝画面が下へ）
+  const c = cls();
+  camOffTo.set(c === "right" ? 0.9 : c === "left" ? -0.9 : 0, c === "crouch" ? -0.75 : 0, 0);
+  camOff.lerp(camOffTo, 1 - Math.exp(-dt * 10));
+  camera.position.copy(EYE).add(camOff);
+  // 何を見るか: 振りかぶりの間は金棒を見上げる
+  lookY += (lookYTo - lookY) * (1 - Math.exp(-dt * 6));
+  const sx = (Math.random() - .5) * shake, sy = (Math.random() - .5) * shake;
+  camera.lookAt(sx + camOff.x * 0.3, lookY + sy, oniZ * 0.85);
+  shake *= Math.exp(-dt * 9);
+}
+function bump(s) { shake = Math.max(shake, s); }
+
+// ---------- 体の読み取り（MediaPipe） ----------
+const video = $("cam");
+let landmarker = null, useCam = false;
+let CAL = null, calibBuf = null;
+const live = { cls: "none", hr3: 0, wrist: null, t: 0 };
+const swingLog = [];      // {t, peak}
+const wristPath = [];     // {t,x,y}（画面の向きにそろえた 0..1）
+let relS = null, prevT = 0, inSwing = false, swingPeak = 0, swingPeakT = 0;
+async function startCam() {
+  const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14");
+  const fs = await vision.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  landmarker = await vision.PoseLandmarker.createFromOptions(fs, {
+    baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task", delegate: "GPU" },
+    runningMode: "VIDEO", numPoses: 1 });
+  const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 640, height: 480, frameRate: { ideal: 60 } }, audio: false });
+  video.srcObject = st; await video.play();
+  useCam = true; poseLoop();
+}
+let lastVT = -1;
+function poseLoop() {
+  if (video.readyState >= 2 && video.currentTime !== lastVT) {
+    lastVT = video.currentTime;
+    const t = performance.now();
+    const r = landmarker.detectForVideo(video, t);
+    onPose(r.landmarks?.[0], r.worldLandmarks?.[0], t);
+  }
+  requestAnimationFrame(poseLoop);
+}
+const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+function onPose(lm, wl, t) {
+  if (!lm) { live.cls = "none"; return; }
+  const ar = (video.videoWidth || 1) / (video.videoHeight || 1);
+  const Q = (i) => ({ x: lm[i].x * ar, y: lm[i].y, v: lm[i].visibility ?? 1 });
+  const ls = Q(11), rs = Q(12), lh = Q(23), rh = Q(24);
+  if (ls.v < 0.5 || rs.v < 0.5 || lh.v < 0.4 || rh.v < 0.4) { live.cls = "none"; return; }
+  const sm = mid(ls, rs), hm = mid(lh, rh), T = Math.hypot(sm.x - hm.x, sm.y - hm.y);
+  if (calibBuf) { calibBuf.push({ smy: sm.y, hmx: hm.x, T }); }
+  // 肩の中点から見た手首の3Dの速さ（実験 v3 と同じ考え方）
+  if (wl) {
+    const s3 = [(wl[11].x + wl[12].x) / 2, (wl[11].y + wl[12].y) / 2, (wl[11].z + wl[12].z) / 2];
+    const h3 = [(wl[15].x + wl[16].x) / 2 - s3[0], (wl[15].y + wl[16].y) / 2 - s3[1], ((wl[15].z + wl[16].z) / 2 - s3[2]) * 1.5];
+    if (relS && t > relS.t) {
+      const p = [relS.p[0] * .45 + h3[0] * .55, relS.p[1] * .45 + h3[1] * .55, relS.p[2] * .6 + h3[2] * .4];
+      const v = Math.hypot(p[0] - relS.p[0], p[1] - relS.p[1], p[2] - relS.p[2]) / ((t - relS.t) / 1000);
+      relS = { t, p, s: relS.s * .4 + v * .6 };
+    } else relS = { t, p: h3, s: 0 };
+    live.hr3 = relS.s;
+  }
+  // 手首（画面の向き＝鏡にする）
+  const wx = 1 - (lm[15].x + lm[16].x) / 2, wy = (lm[15].y + lm[16].y) / 2;
+  wristPath.push({ t, x: wx, y: wy }); while (wristPath.length && t - wristPath[0].t > 700) wristPath.shift();
+  swingTrack(live.hr3, t);
+  if (!CAL) { live.cls = "calib"; return; }
+  const drop = (sm.y - CAL.smy) / CAL.T, hip = (hm.x - CAL.hmx) / CAL.T;
+  live.cls = inSwing ? "swing" : drop > TH.crouch ? "crouch" : hip > TH.step ? "left" : hip < -TH.step ? "right" : "stand";
+  // 自分の左＝画面では左（鏡）。hipShift + は自分の左
+  live.t = t;
+}
+function swingTrack(s, t) {
+  if (!inSwing && s > TH.swingStart) { inSwing = true; swingPeak = s; swingPeakT = t; }
+  else if (inSwing) {
+    if (s > swingPeak) { swingPeak = s; swingPeakT = t; }
+    if (s < TH.swingStart * 0.6) { inSwing = false; onSwing(swingPeakT, swingPeak); }
+  }
+}
+async function calibrate() {
+  say("まっすぐ立って", "2秒そのまま");
+  calibBuf = []; await sleep(2000);
+  const b = calibBuf; calibBuf = null;
+  if (b.length < 10) { say("体が見えない", "全身を映して"); await sleep(1200); return calibrate(); }
+  const avg = (k) => b.reduce((s, x) => s + x[k], 0) / b.length;
+  CAL = { smy: avg("smy"), hmx: avg("hmx"), T: avg("T") };
+  say("", "");
+}
+$("recal").onclick = () => { CAL = null; calibrate(); };
+
+// ---------- キー（カメラなし） ----------
+const keys = {};
+addEventListener("keydown", (e) => {
+  if (e.repeat) return; keys[e.code] = true;
+  if (e.code === "Space") { const t = performance.now(); onSwing(t + 150, 3); }
+});
+addEventListener("keyup", (e) => { keys[e.code] = false; });
+function kbCls() { return keys.ArrowDown ? "crouch" : keys.ArrowLeft ? "left" : keys.ArrowRight ? "right" : "stand"; }
+// スロー中はマウス・指でなぞっても斬れる
+let ptr = null;
+canvas.addEventListener("pointerdown", (e) => { ptr = [{ x: e.clientX / innerWidth, y: e.clientY / innerHeight, t: performance.now() }]; });
+canvas.addEventListener("pointermove", (e) => { if (ptr) { ptr.push({ x: e.clientX / innerWidth, y: e.clientY / innerHeight, t: performance.now() }); slashPath(ptr.slice(-6)); } });
+addEventListener("pointerup", () => { ptr = null; });
+
+// ---------- 遊び ----------
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function say(a, b = "", color = "#fff") { $("call").textContent = a; $("call").style.color = color; $("sub").textContent = b; }
+let ehp = 100, php = 100, phase = "intro", timeScale = 1;
+function bars() { $("ehp").firstChild.style.width = Math.max(0, ehp) + "%"; $("php").firstChild.style.width = Math.max(0, php) + "%"; }
+function hurt(n) { php -= n; bars(); const f = $("flash"); f.style.opacity = .55; setTimeout(() => f.style.opacity = 0, 180); beep(120, 220, .5); bump(0.25); }
+let actx; function beep(f, ms, v = .3) { try { actx ||= new AudioContext(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; o.type = f < 300 ? "sawtooth" : "triangle"; g.gain.value = v; g.gain.exponentialRampToValueAtTime(.001, actx.currentTime + ms / 1000); o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + ms / 1000); } catch {} }
+
+// 攻撃の型: 動き・当たり（秒）・振りかぶりの頂点（見上げる）・求める動き
+const ATK = [
+  { act: "oni_smash", hit: 36 / 30, raise: [7 / 30, 31 / 30], need: "left", text: "左へよけろ！", sub: "金棒の振り下ろし" },
+  { act: "oni_smash", hit: 36 / 30, raise: [7 / 30, 31 / 30], need: "right", text: "右へよけろ！", sub: "金棒の振り下ろし" },
+  { act: "oni_smash", hit: 36 / 30, raise: [7 / 30, 31 / 30], need: "parry", text: "弾け！", sub: "振り下ろしに合わせて振る" },
+  { act: "oni_sweep", hit: 34 / 30, need: "crouch", text: "しゃがめ！", sub: "なぎ払い" },
+  { act: "oni_punch", hit: 30 / 30, need: "parry", text: "弾け！", sub: "鬼の拳に合わせて振る" },
+  { act: "oni_punch", hit: 30 / 30, need: "left", text: "左へよけろ！", sub: "鬼の拳" },
+];
+let atk = null, pendingSwing = [], combo = 0;
+function cls() { return useCam ? live.cls : kbCls(); }
+
+// 鬼を押し戻す（ひるみ・弾き）
+function pushBack(m) { oniZTo = Math.max(FAR_Z, oniZTo - m); }
+
+function onSwing(t, peak) {
+  swingLog.push({ t, peak });
+  if (phase === "slow") { slashPath(wristPath.slice(-12)); return; }
+  if (phase === "attack" && atk && atk.def.need === "parry") { pendingSwing.push(t); return; }
+  if (phase === "idle" && oni && oniZ > NEAR_Z - 1.2) {   // 近くで構えている間に振る＝攻撃
+    ehp -= 4; bars(); combo++; beep(900, 90); bump(0.05);
+    play("oni_flinch", { speed: 1.2, fade: 0.08 }); pushBack(0.45);
+    setTimeout(() => phase === "idle" && play("oni_idle", { loop: true }), 650);
+    say("斬った！", `${combo} 連`, "#ffe066"); setTimeout(() => phase === "idle" && say(""), 500);
+  }
+}
+
+// 近づく（重い足取り。足が着くたびに画面が揺れる）
+async function approach() {
+  phase = "walk"; play("oni_walk", { loop: true, fade: 0.25 });
+  oniZTo = NEAR_Z; walkSpeed = 1.3;
+  let lastStep = -1;
+  while (oniZ < NEAR_Z - 0.05) {
+    await sleep(30);
+    const a = acts.oni_walk; const f = (a.time * 30) % 40;
+    const step = f < 20 ? 0 : 1;
+    if (step !== lastStep) { lastStep = step; bump(0.035); beep(70, 120, .25); }
+  }
+  walkSpeed = 0; play("oni_idle", { loop: true, fade: 0.3 }); phase = "idle";
+}
+
+async function attackOnce() {
+  const def = ATK[Math.floor(Math.random() * ATK.length)];
+  phase = "attack"; combo = 0; pendingSwing = [];
+  const speed = 1 / windSlow;
+  const t0 = performance.now();
+  atk = { def, hitAt: t0 + (def.hit / speed) * 1000 };
+  say(def.text, def.sub, def.need === "parry" ? "#ffe066" : "#ff7b6b");
+  beep(def.need === "parry" ? 660 : 440, 160);
+  play(def.act, { speed, fade: 0.12 });
+  let held = 0, ok = false, last = performance.now();
+  while (performance.now() < atk.hitAt + 120) {
+    await sleep(16);
+    const n = performance.now(), dt = n - last; last = n;
+    const tt = (n - t0) / 1000 * speed;
+    // 振りかぶりの間は金棒を見上げる。振り下ろしで一気に戻す
+    if (def.raise) lookYTo = tt > def.raise[0] && tt < def.hit - 0.05 ? Math.min(2.55, 1.6 + (clubTip().y - 1.6) * 0.55) : 1.6;
+    if (def.need !== "parry" && n > atk.hitAt - 450) {
+      if (cls() === def.need) { held += dt; if (held >= 90) ok = true; } else held = 0;
+    }
+  }
+  lookYTo = 1.6;
+  if (def.need === "parry") {
+    await sleep(Math.max(0, parryShift + TH.parryMs - 120));
+    const c = atk.hitAt + parryShift;
+    ok = pendingSwing.some((t) => Math.abs(t - c) <= TH.parryMs) || (!useCam && pendingSwing.some((t) => Math.abs(t - atk.hitAt) <= 250));
+    $("state").dataset.p = `振りの山（当たりから） ${pendingSwing.map((t) => Math.round(t - atk.hitAt)).join(", ") || "なし"} ms`;
+  }
+  atk = null;
+  if (ok && def.need === "parry") {
+    say("弾いた！", "", "#ffe066"); beep(1400, 200, .4); bump(0.12);
+    play("oni_stagger", { fade: 0.06 }); pushBack(1.0);
+    await sleep(450); await slowMo();
+  } else if (ok) {
+    bump(def.act === "oni_smash" ? 0.18 : 0.06);   // 金棒が横の地面を叩く
+    say("見切った！", "今だ、斬れ", "#7bed9f"); beep(1100, 120);
+    await sleep(700); play("oni_idle", { loop: true, fade: 0.3 }); phase = "idle"; await sleep(1300);
+  } else {
+    hurt(def.need === "parry" ? 12 : 15); say("くらった", def.need === "parry" ? "弾きの調整は ⚙ で" : "", "#ff4d4d");
+    await sleep(900);
+  }
+  if (phase !== "slow" && ehp > 0) { play("oni_idle", { loop: true, fade: 0.35 }); phase = "idle"; }
+}
+
+// スロー中に弱点を斬る
+let targets = [];
+async function slowMo() {
+  phase = "slow"; timeScale = 0.15;
+  say("弱点を斬れ！", "光る所を振りで横切る", "#ffe066");
+  const spots = ["mixamorigHead", "mixamorigLeftForeArm", "mixamorigRightLeg"];
+  targets = spots.map((b) => { const el = document.createElement("div"); el.className = "tg"; $("ui").appendChild(el); return { b, el, done: false }; });
+  const end = performance.now() + 3200;
+  while (performance.now() < end && targets.some((t) => !t.done)) await sleep(30);
+  const hits = targets.filter((t) => t.done).length;
+  targets.forEach((t) => t.el.remove()); targets = [];
+  timeScale = 1;
+  if (hits === 3) { ehp -= 25; bars(); say("崩した！", "全部の弱点を斬った", "#ffe066"); play("oni_flinch", { fade: .05 }); pushBack(1.2); bump(.15); beep(200, 500, .5); await sleep(900); }
+  else { ehp -= hits * 6; bars(); say(`弱点 ${hits}/3`, "", "#ffe066"); play("oni_flinch"); await sleep(700); }
+  phase = "idle"; play("oni_idle", { loop: true, fade: .3 }); say("");
+}
+function slashPath(path) {
+  if (phase !== "slow" || path.length < 2) return;
+  drawTrail(path);
+  for (const tg of targets) {
+    if (tg.done || !tg.pos) continue;
+    for (let i = 1; i < path.length; i++) {
+      if (segDist(path[i - 1], path[i], tg.pos) < 0.09) { tg.done = true; tg.el.classList.add("done"); beep(1600, 80, .3); break; }
+    }
+  }
+}
+function segDist(a, b, p) {
+  const dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy || 1e-6;
+  let u = ((p.x - a.x) * dx + (p.y - a.y) * dy) / l; u = Math.max(0, Math.min(1, u));
+  return Math.hypot(a.x + u * dx - p.x, a.y + u * dy - p.y);
+}
+const tctx = $("trail").getContext("2d");
+function drawTrail(path) {
+  tctx.strokeStyle = "rgba(255,255,255,.9)"; tctx.lineWidth = 10; tctx.lineCap = "round"; tctx.beginPath();
+  path.forEach((p, i) => (i ? tctx.lineTo : tctx.moveTo).call(tctx, p.x * innerWidth, p.y * innerHeight)); tctx.stroke();
+}
+
+// ---------- 回す ----------
+const clock = new THREE.Clock();
+function frame() {
+  const dt = Math.min(0.05, clock.getDelta());
+  if (mixer) mixer.update(dt * timeScale);
+  // 鬼の前後: 歩きは一定の速さで、押し戻しは素早く
+  if (phase === "walk") oniZ = Math.min(oniZTo, oniZ + walkSpeed * dt * timeScale);
+  else oniZ += (oniZTo - oniZ) * (1 - Math.exp(-dt * timeScale * 7));
+  if (oni) oni.position.set(0, 0, oniZ);
+  camUpdate(dt);
+  for (const tg of targets) {
+    const p = boneScreen(tg.b); tg.pos = p;
+    if (p) { tg.el.style.left = p.x * 100 + "%"; tg.el.style.top = p.y * 100 + "%"; }
+  }
+  tctx.globalCompositeOperation = "destination-out"; tctx.fillStyle = "rgba(0,0,0,.18)"; tctx.fillRect(0, 0, innerWidth, innerHeight); tctx.globalCompositeOperation = "source-over";
+  $("state").dataset.l = `${cls()}  振り${live.hr3.toFixed(1)}  距離${(-oniZ).toFixed(1)}m`;
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+frame();
+window.dbg = { slowMo: () => slowMo(), bones, boneScreen, get phase() { return phase; } };
+setInterval(() => { $("state").textContent = ($("state").dataset.l || "") + "\n" + ($("state").dataset.p || ""); }, 200);
+
+async function game() {
+  bars();
+  while (!oni) await sleep(100);
+  // 登場: 遠くで咆哮してから近づく
+  phase = "intro"; say("酒呑童子", "", "#ff7b6b");
+  play("oni_roar", { fade: 0.2 }); await sleep(900); bump(0.12); beep(90, 900, .4); await sleep(1500);
+  say("");
+  while (ehp > 0 && php > 0) {
+    if (oniZ < NEAR_Z - 0.6) await approach();
+    phase = "idle"; play("oni_idle", { loop: true, fade: .3 });
+    say("", "構えの間に振って攻撃");
+    await sleep(1600 + Math.random() * 1400);
+    if (ehp <= 0) break;
+    if (oniZ < NEAR_Z - 0.6) continue;    // 押し戻されたら、もう一度近づく
+    await attackOnce();
+  }
+  if (ehp <= 0) { phase = "end"; play("oni_down", { fade: .1 }); bump(.2); say("討ち取った！", "", "#ffe066"); }
+  else say("やられた", "もう一度は再読み込み", "#ff4d4d");
+}
+
+$("go").onclick = async () => {
+  $("menu").innerHTML = "<p>カメラと骨格の読み取りを準備中…</p>";
+  try { await startCam(); } catch (e) { $("menu").innerHTML = "<p>カメラを使えませんでした: " + e.message + "</p>"; return; }
+  $("menu").remove(); await calibrate(); game();
+};
+$("gokb").onclick = () => { $("menu").remove(); CAL = {}; if (location.hash === "#slow") { oniZ = oniZTo = NEAR_Z; setTimeout(() => slowMo(), 1500); } else game(); };
+if (location.hash === "#kb") setTimeout(() => $("gokb").click(), 300);
+</script>
+</body></html>

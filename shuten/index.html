@@ -751,12 +751,23 @@ function launch(s, slot) {
   voice("oni_monster03", rnd(1.4, 1.8), .4);
   const me = s, mark = slotPoint(slot); s.ret = reticle(() => mark, LEAP_MS);
 }
+// 12/13 ひできさん「同時に二種類の斬り方が要ると詰む」: 同時に飛ぶのは1本の線の上だけ。
+// 別の線へ移るのは、前の線が片付いて 0.8 秒たってから（一振り＝一本の線で片付く）
+let lineFreeAt = 0, hadBusy = false;
 function schedule() {
   const busy = smalls.filter((s) => !s.dead && (s.state === "leap" || s.state === "landed"));
-  if (busy.length >= 3) return;
+  if (!busy.length && hadBusy) lineFreeAt = now() + 800;
+  hadBusy = busy.length > 0;
+  if (busy.length >= 2) return;
   const ready = smalls.filter((s) => !s.dead && s.state === "wait" && now() > s.next);
   if (!ready.length) return;
   const used = new Set(busy.map((s) => s.slot));
+  if (busy.length) {   // もう1体が飛んでいる: 同じ線の反対のはしへ、少し遅れて重ねるだけ
+    const L = busy[0].line, other = used.has(L) ? L + 180 : L;
+    if (used.has(other) || now() - busy[0].leapAt > 250) return;
+    launch(ready[0], other); return;
+  }
+  if (now() < lineFreeAt) return;
   const free = [0, 45, 90, 135, 180, 225, 270, 315].filter((a) => !used.has(a));
   if (!free.length) return;
   const mate = smalls.find((s) => !s.dead && s.state === "wait" && s !== ready[0]);   // 身構えている相方（まだ番でなくてよい）

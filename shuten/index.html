@@ -71,6 +71,10 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font-family:sans-serif
 <b>よける</b>＝鬼が寄ってゆっくりになる→元に戻った瞬間に、左右へ一歩・しゃがむ・後ろへ下がる<br>
 <b>振る</b>＝斬る・当たる瞬間に振れば弾く・<span style="color:#ff5a5a">赤い的</span>の輪が縮みきる時に振る（炎・飛びかかる小鬼）<br>小鬼は<b>米の字</b>の線の上に飛び込んでくる。線に沿って振ると、同じ線の小鬼をまとめて斬れる（袈裟なら斜めの線）。<br>一振りごとに「極・見事・良し・浅い」で得点（間合いとまっすぐさ）</p>
 <button id="go">カメラで始める（参道を進んでボスへ）</button>
+<button id="goyamamichi">カメラで始める（大江山の山道・試作）</button>
+<button id="goyakata">カメラで始める（鬼の館・試作）</button>
+<button id="gojigoku">カメラで始める（地獄・試作）</button>
+<button id="gomori">カメラで始める（深い森・試作）</button>
 <button id="gokyoto">カメラで始める（焼けた京都・試作）</button>
 <button id="goboss" class="g">カメラで始める（ボスだけ）</button>
 <button id="gokb" class="g">カメラなしで試す（PC のキー）</button>
@@ -197,36 +201,89 @@ const KY_PROPS = [   // いつもこちらを向く板: [絵, x, z]
   ["cart", -3, 21], ["cart", 17.5, 27.6],
   ["debris", 3.5, 37], ["debris", 22.8, 16.5], ["debris", 7, 9], ["debris", -4.6, -14], ["debris", 4.8, -9],
 ];
-const kyoto = new THREE.Group(); kyoto.visible = false; scene.add(kyoto);
-function buildKyoto() {
+// 書き割りの組み方（ステージ共通）: S = { dir, size, h, flats, far, props, gateTint, groundTint }
+function buildSet(group, S) {
   const ld = new THREE.TextureLoader(), tex = {};
-  const T = (k) => tex[k] || (tex[k] = (() => { const t = ld.load(`kyoto/${k}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })());
+  const T = (k) => tex[k] || (tex[k] = (() => { const t = ld.load(`${S.dir}/${k}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })());
   const flat = (k, x, z, rot, fog = true, tint = 1) => {
-    const [w, h] = KY_SIZE[k], H = KY_H[k], W = H * w / h;
+    const [w, h] = S.size[k], H = S.h[k], W = H * w / h;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: T(k), alphaTest: .4, side: THREE.DoubleSide, fog, color: new THREE.Color(tint, tint, tint) }));
-    m.position.set(x, H / 2 - .05, z); m.rotation.y = rot * Math.PI / 180; kyoto.add(m); return m;
+    m.position.set(x, H / 2 - .05, z); m.rotation.y = rot * Math.PI / 180; group.add(m); return m;
   };
-  for (const [k, x, z, r] of KY_FLATS) flat(k, x, z, r, true, k === "gate" ? .7 : .88);   // 絵は少し暗く（妖怪が浮くように）
-  for (const [k, x, z, r] of KY_FAR) flat(k, x, z, r, false, .7);   // 遠くの物は霧で消さず、暗めにする
-  for (const [k, x, z] of KY_PROPS) {
-    const [w, h] = KY_SIZE[k], H = KY_H[k];
+  for (const [k, x, z, r] of S.flats) flat(k, x, z, r, true, k === "gate" ? S.gateTint : .88);   // 絵は少し暗く（妖怪が浮くように）
+  for (const [k, x, z, r] of S.far) flat(k, x, z, r, false, .7);   // 遠くの物は霧で消さず、暗めにする
+  for (const [k, x, z] of S.props) {
+    const [w, h] = S.size[k], H = S.h[k];
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: T(k), alphaTest: .4, fog: true }));
-    sp.center.set(.5, 0); sp.scale.set(H * w / h, H, 1); sp.position.set(x, -.05, z); kyoto.add(sp);
+    sp.center.set(.5, 0); sp.scale.set(H * w / h, H, 1); sp.position.set(x, -.05, z); group.add(sp);
   }
   // 空: 周りを囲む筒（絵を2回くり返す）
   const sky = T("sky"); sky.wrapS = THREE.RepeatWrapping; sky.repeat.set(2, 1);
   const cyl = new THREE.Mesh(new THREE.CylinderGeometry(160, 160, 340, 48, 1, true), new THREE.MeshBasicMaterial({ map: sky, side: THREE.BackSide, fog: false, depthWrite: false }));
-  cyl.position.set(10, 125, 10); kyoto.add(cyl);
+  cyl.position.set(10, 125, 10); group.add(cyl);
   // 地面: 焼けた石畳をくり返す（1枚 6m×4m）
   const gt = T("ground"); gt.wrapS = gt.wrapT = THREE.RepeatWrapping; gt.repeat.set(400 / 6, 400 / 4);
-  const g = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ map: gt, color: 0xb0a49c }));
-  g.rotation.x = -Math.PI / 2; g.position.y = .01; kyoto.add(g);
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ map: gt, color: S.groundTint }));
+  g.rotation.x = -Math.PI / 2; g.position.y = .01; group.add(g);
 }
+const kyoto = new THREE.Group(); kyoto.visible = false; scene.add(kyoto);
+const KYOTO_SET = { dir: "kyoto", size: KY_SIZE, h: KY_H, flats: KY_FLATS, far: KY_FAR, props: KY_PROPS, gateTint: .7, groundTint: 0xb0a49c };
+const buildKyoto = () => buildSet(kyoto, KYOTO_SET);
 function useKyoto() {
   if (!kyoto.children.length) buildKyoto();
-  sando.visible = false; kyoto.visible = true;
+  showSet(kyoto);
   scene.fog = new THREE.Fog(0x4a2414, 22, 115);   // 炎の照り返しの霧
   key.intensity = 3.8; rim.intensity = 2.6; rim.color.set(0xff9a50);   // 鬼と小鬼を明るく、後ろから炎の縁取り（暗い門に沈まないように）
+}
+
+// ---------- 背景: 深い森（書き割り・12/14 試作） ----------
+// 部品は京都と同じ名前: machiyaA＝杉3本、machiyaB＝竹やぶ、wall＝倒れた杉、gate＝古い鳥居、pillar＝杉の幹、cart＝石灯籠と岩、lantern＝お札の柱と青い提灯、debris＝下草、pagoda＝神木、roofs＝遠くの杉の並び
+const MORI_SIZE = {"sky": [1008, 672], "ground": [1008, 672], "pagoda": [639, 658], "roofs": [1536, 660], "machiyaA": [902, 659], "machiyaB": [987, 661], "gate": [752, 657], "wall": [984, 353], "pillar": [407, 988], "cart": [736, 651], "lantern": [249, 980], "debris": [967, 416]};
+const MORI_H = { machiyaA: 15, machiyaB: 11, wall: 1.8, gate: 8, pillar: 13, lantern: 4.2, cart: 2.6, debris: 1.3, pagoda: 70, roofs: 26 };
+const MORI_FLATS = KY_FLATS.map(([k, x, z, r]) => [k === "machiyaB" ? "machiyaB" : k, x, z, r]).filter(([k]) => k !== "gate").concat([["gate", 0, -30, 0]]);
+const MORI_PROPS = KY_PROPS.concat([["pillar", -8, 44], ["pillar", 9, 37], ["pillar", 27, 17], ["pillar", -9, 2]]);
+const mori = new THREE.Group(); mori.visible = false; scene.add(mori);
+const MORI_SET = { dir: "mori", size: MORI_SIZE, h: MORI_H, flats: MORI_FLATS, far: KY_FAR, props: MORI_PROPS, gateTint: .85, groundTint: 0xa8b0a4 };
+const SET_GROUPS = [kyoto, mori];
+function showSet(g) { sando.visible = false; for (const x of SET_GROUPS) x.visible = (x === g); }
+function useMori() {
+  if (!mori.children.length) buildSet(mori, MORI_SET);
+  showSet(mori);
+  scene.fog = new THREE.Fog(0x2c3a3c, 16, 105);   // 夜明け前の青い霧
+  key.intensity = 3.8; rim.intensity = 2.4; rim.color.set(0xb8d8ff);   // 鬼と小鬼を明るく、後ろから月の縁取り
+}
+
+// ---------- 背景: 大江山の山道（書き割り・12/14 試作。部品の名前は京都と同じ） ----------
+const Yamamichi_G = new THREE.Group(); Yamamichi_G.visible = false; scene.add(Yamamichi_G); SET_GROUPS.push(Yamamichi_G);
+const Yamamichi_SET = { dir: "yamamichi", size: {"sky": [1008, 672], "ground": [1008, 672], "pagoda": [979, 636], "roofs": [1497, 409], "machiyaA": [974, 643], "machiyaB": [995, 652], "gate": [776, 648], "wall": [1000, 209], "pillar": [660, 990], "cart": [979, 624], "lantern": [426, 970], "debris": [988, 354]}, h: {"machiyaA": 12, "machiyaB": 11, "wall": 2, "gate": 8, "pillar": 10, "lantern": 3.2, "cart": 3, "debris": 1.2, "pagoda": 80, "roofs": 30},
+  flats: KY_FLATS.filter(([k]) => k !== "gate").concat([["gate", 0, -30, 0]]), far: KY_FAR, props: MORI_PROPS, gateTint: 0.85, groundTint: 0xb0a8a0 };
+function use_yamamichi() {
+  if (!Yamamichi_G.children.length) buildSet(Yamamichi_G, Yamamichi_SET);
+  showSet(Yamamichi_G);
+  scene.fog = new THREE.Fog(0x3a2a3a, 20, 105);
+  key.intensity = 3.8; rim.intensity = 2.6; rim.color.set(0xffa060);   // 鬼と小鬼を明るく、後ろから縁取り
+}
+
+// ---------- 背景: 鬼の館（書き割り・12/14 試作。部品の名前は京都と同じ） ----------
+const Yakata_G = new THREE.Group(); Yakata_G.visible = false; scene.add(Yakata_G); SET_GROUPS.push(Yakata_G);
+const Yakata_SET = { dir: "yakata", size: {"sky": [1008, 672], "ground": [1008, 672], "pagoda": [982, 649], "roofs": [1519, 380], "machiyaA": [1003, 482], "machiyaB": [995, 631], "gate": [987, 633], "wall": [1514, 517], "pillar": [174, 1001], "cart": [860, 652], "lantern": [195, 653], "debris": [978, 310]}, h: {"machiyaA": 7, "machiyaB": 9, "wall": 3, "gate": 14, "pillar": 6, "lantern": 3, "cart": 3, "debris": 1, "pagoda": 70, "roofs": 24},
+  flats: KY_FLATS.filter(([k]) => k !== "gate").concat([["gate", 0, -30, 0]]), far: KY_FAR, props: MORI_PROPS, gateTint: 0.75, groundTint: 0xa49c9c };
+function use_yakata() {
+  if (!Yakata_G.children.length) buildSet(Yakata_G, Yakata_SET);
+  showSet(Yakata_G);
+  scene.fog = new THREE.Fog(0x2a0c10, 18, 105);
+  key.intensity = 3.8; rim.intensity = 2.6; rim.color.set(0xff5040);   // 鬼と小鬼を明るく、後ろから縁取り
+}
+
+// ---------- 背景: 地獄（書き割り・12/14 試作。部品の名前は京都と同じ） ----------
+const Jigoku_G = new THREE.Group(); Jigoku_G.visible = false; scene.add(Jigoku_G); SET_GROUPS.push(Jigoku_G);
+const Jigoku_SET = { dir: "jigoku", size: {"sky": [1008, 672], "ground": [1008, 672], "pagoda": [948, 632], "roofs": [995, 283], "machiyaA": [991, 572], "machiyaB": [985, 575], "gate": [889, 652], "wall": [984, 358], "pillar": [498, 982], "cart": [761, 658], "lantern": [340, 982], "debris": [1002, 356]}, h: {"machiyaA": 9, "machiyaB": 9, "wall": 2.2, "gate": 15, "pillar": 9, "lantern": 6, "cart": 3, "debris": 1.4, "pagoda": 85, "roofs": 30},
+  flats: KY_FLATS.filter(([k]) => k !== "gate").concat([["gate", 0, -30, 0]]), far: KY_FAR, props: MORI_PROPS, gateTint: 0.75, groundTint: 0xb0a0a0 };
+function use_jigoku() {
+  if (!Jigoku_G.children.length) buildSet(Jigoku_G, Jigoku_SET);
+  showSet(Jigoku_G);
+  scene.fog = new THREE.Fog(0x3a0a08, 18, 105);
+  key.intensity = 3.8; rim.intensity = 2.6; rim.color.set(0xff8030);   // 鬼と小鬼を明るく、後ろから縁取り
 }
 
 scene.add(new THREE.HemisphereLight(0xeef2ff, 0x7a6a58, 1.5));
@@ -815,7 +872,7 @@ const lineOf = (a) => a % 180;   // 0=横、45=袈裟（／）、90=縦、135=�
 // 小鬼: 走って来る→画面の中で身構える→飛びかかって米の字のどこかへ着地（赤い的はその着地の所に出る）→斬られなければ当たる→下がってまた狙う
 // 小鬼の専用の模型（妖怪3D設計の kooni.glb・12/13）。読めない時と炎の役（投げる動きが要る）は、酒呑童子の写しのまま
 let kooniTpl = null, kooniClips = [];
-const KSC = 1.3;   // 12/13 夜: 3m 離れて遊ぶと小さいので 1.0 → 1.3
+const KSC = 1.7;   // 3m 離れて遊ぶと小さい: 12/13 夜 1.0 → 1.3、12/14 ひできさん「もう少し大きくても」→ 1.7
 new GLTFLoader().load("kooni.glb", (g) => { kooniTpl = g.scene; kooniClips = g.animations; console.log("小鬼の動き", g.animations.map((c) => c.name)); }, undefined, (e) => console.warn("小鬼の模型を読めない", e));
 function spawnSmall({ at = null, thrower = false } = {}) {
   const useK = !thrower && !!kooniTpl;
@@ -826,13 +883,13 @@ function spawnSmall({ at = null, thrower = false } = {}) {
     if (/kanabo/i.test(m.name)) { m.visible = false; return; }
     m.material = m.material.clone(); m.material.color.multiply(new THREE.Color(0.55, 0.95, 1.6)); m.material.emissive = new THREE.Color(thrower ? 0x6e2a10 : 0x1d4a6e); m.material.emissiveIntensity = .9;   // 青い小鬼（炎の役は赤く）
   });
-  const sc = useK ? KSC : thrower ? .42 : rnd(.28, .32); o.scale.setScalar(sc);
+  const sc = useK ? KSC : thrower ? .55 : rnd(.28, .32); o.scale.setScalar(sc);
   const pos = at ? at.clone() : P().add(new THREE.Vector3(rnd(-3.5, 3.5), 0, rnd(-20, -15)));
   o.position.copy(pos); scene.add(o);
   const mx = new THREE.AnimationMixer(o), A = {}; for (const c of (useK ? kooniClips : clips)) A[c.name] = mx.clipAction(c);
   const w = A.oni_walk; w.setLoop(THREE.LoopRepeat, Infinity); w.timeScale = useK ? 1 : 2.4; w.time = rnd(0, 1); w.play();
   // 止まる所: 必ず画面の中（横は画面の幅の 6割まで）。炎の役は遠く
-  const d = thrower ? 9 : rnd(6.5, 7.5);
+  const d = thrower ? 9 : rnd(5.8, 6.8);   // 12/14 少し手前で身構える（大きく見せる）
   const stop = viewPoint(rnd(-.6, .6), 0, d).setY(0);
   const dir = pos.clone().sub(P()).setY(0).normalize();
   const s = { o, mx, A, pos, stop, dir, speed: rnd(2.6, 3.4), state: "run", next: 0, dead: 0, k: 0, ret: null, thrower, kooni: useK };
@@ -1176,8 +1233,13 @@ const STAGE_KYOTO = [
     groups: [{ n: 4, ang: [-30, -8], dist: [7, 10] }, { n: 4, ang: [8, 30], dist: [7, 10], delay: 300 }],
     beats: [[0, 180], [45, 225], [90, 270], [135, 315]] },
 ];
+const STAGE_MORI = STAGE_KYOTO.map((e, i) => ({ ...e, name: ["霧の杉並木", "竹やぶの辻", "神木の下", "囲まれた"][i] }));
 const STAGE_DEF = {
+  jigoku: { stage: STAGE_KYOTO.map((e, i) => ({ ...e, name: ["剣の原", "閻魔の庁", "煮え釜", "囲まれた"][i] })), start: [0, 46], title: ["地獄", "地獄の門へ"], last: [[0, 6], [0, 0]], setup: use_jigoku },
+  yakata: { stage: STAGE_KYOTO.map((e, i) => ({ ...e, name: ["宴の回廊", "岩屋の戸口", "酒樽の間", "囲まれた"][i] })), start: [0, 46], title: ["鬼の館", "酒呑童子の宴へ"], last: [[0, 6], [0, 0]], setup: use_yakata },
+  yamamichi: { stage: STAGE_KYOTO.map((e, i) => ({ ...e, name: ["紅葉の岩場", "滝の前", "石の鳥居", "囲まれた"][i] })), start: [0, 46], title: ["大江山", "鬼の砦へ"], last: [[0, 6], [0, 0]], setup: use_yamamichi },
   sando: { stage: STAGE, start: [0, 62], title: ["大江山", "酒呑童子のもとへ"], last: [[0, 0]] },
+  mori: { stage: STAGE_MORI, start: [0, 46], title: ["深い森", "大江山へ"], last: [[0, 6], [0, 0]], setup: useMori },
   kyoto: { stage: STAGE_KYOTO, start: [0, 46], title: ["焼けた京都", "酒呑童子のもとへ"], last: [[0, 6], [0, 0]], setup: useKyoto },
 };
 const FATIGUE = { winMs: 20000, max: 14, restMs: 3000 };   // 20秒で14回を超えたら、次の歩きの前に休む
@@ -1261,11 +1323,15 @@ async function camStart(stageMode) {
   msg("準備中…");
   try { await startCam(msg); } catch (e) { msg(e.message + '<br><button onclick="location.reload()" style="margin-top:12px">もう一度</button>'); return; }
   $("menu").innerHTML = '<p>準備ができました。</p><button id="tapgo">押して始める</button>';
-  $("tapgo").onclick = async () => { audioUnlock(); sfx("parry", { vol: .5 }); $("menu").remove(); await calibrate(); stageMode === "kyoto" ? runStage("kyoto") : stageMode ? runStage() : game(); };
+  $("tapgo").onclick = async () => { audioUnlock(); sfx("parry", { vol: .5 }); $("menu").remove(); await calibrate(); (typeof stageMode === "string" && STAGE_DEF[stageMode]) ? runStage(stageMode) : stageMode ? runStage() : game(); };
 }
 $("go").onclick = () => camStart(true);
 $("goboss").onclick = () => camStart(false);
 $("gokyoto").onclick = () => camStart("kyoto");
+$("gomori").onclick = () => camStart("mori");
+$("gojigoku").onclick = () => camStart("jigoku");
+$("goyakata").onclick = () => camStart("yakata");
+$("goyamamichi").onclick = () => camStart("yamamichi");
 $("gokb").onclick = () => {
   audioUnlock(); $("menu").remove(); CAL = {};
   const h = location.hash;
@@ -1273,9 +1339,17 @@ $("gokb").onclick = () => {
   else if (h === "#free") {}   // 自由に試す（__oni から呼ぶ）
   else if (h === "#kbboss") setTimeout(game, 600);
   else if (h === "#kyoto") setTimeout(() => runStage("kyoto"), 600);
+  else if (h === "#mori") setTimeout(() => runStage("mori"), 600);
+  else if (h === "#jigoku") setTimeout(() => runStage("jigoku"), 600);
+  else if (h === "#jigokuboss") { use_jigoku(); setTimeout(game, 600); }
+  else if (h === "#yakata") setTimeout(() => runStage("yakata"), 600);
+  else if (h === "#yakataboss") { use_yakata(); setTimeout(game, 600); }
+  else if (h === "#yamamichi") setTimeout(() => runStage("yamamichi"), 600);
+  else if (h === "#yamamichiboss") { use_yamamichi(); setTimeout(game, 600); }
+  else if (h === "#moriboss") { useMori(); setTimeout(game, 600); }
   else if (h === "#kyotoboss") { useKyoto(); setTimeout(game, 600); }   // 確かめ用: 焼けた京都の庭でボスだけ
   else setTimeout(runStage, 600);
 };
-if (["#kb", "#free", "#kbboss", "#kyoto", "#kyotoboss"].includes(location.hash)) setTimeout(() => $("gokb").click(), 300);
+if (["#kb", "#free", "#kbboss", "#kyoto", "#kyotoboss", "#mori", "#moriboss", "#jigoku", "#jigokuboss", "#yakata", "#yakataboss", "#yamamichi", "#yamamichiboss"].includes(location.hash)) setTimeout(() => $("gokb").click(), 300);
 </script>
 </body></html>
